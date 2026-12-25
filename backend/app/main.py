@@ -1,4 +1,4 @@
-import os, asyncio, random, time, re
+import os, asyncio, random, time, re, httpx
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect, Header, Query, Request
@@ -260,9 +260,6 @@ async def sportradar_match_summary(match_id:str):
 async def sportradar_match_timeline(match_id:str):
     return await sportradar_get(f"matches/{match_id}/timeline.json")
 
-@app.on_event("shutdown")
-async def stop_sim():
-    app.state.sim_task.cancel()
 @app.post("/api/matches/{mid}/simulate")
 async def simulate(mid:str,u=Depends(admin)):
     return {"status":"simulator_already_running","match_id":mid}
