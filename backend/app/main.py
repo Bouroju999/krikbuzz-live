@@ -102,7 +102,8 @@ class ChatIn(BaseModel): text:str=Field(min_length=1,max_length=500)
 class AskIn(BaseModel): question:str=Field(min_length=3,max_length=300)
 
 app=FastAPI(title="Krikbuzz Live API",version="1.0.0")
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","http://localhost:5173").split(","),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+allowed_origins=[x.strip() for x in os.getenv("CORS_ORIGINS","http://localhost:5173").split(",") if x.strip()]; allowed_origins.append("https://krikbuzz-live-phq8.onrender.com")
+app.add_middleware(CORSMiddleware,allow_origins=list(dict.fromkeys(allowed_origins)),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 @app.get("/api/health")
 def health(): return {"status":"ok"}
 @app.post("/api/auth/signup")
