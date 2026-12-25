@@ -206,7 +206,60 @@ async def simulator():
         except Exception as e: print("simulator:",e)
         await asyncio.sleep(2.5)
 @app.on_event("startup")
-async def start_sim(): app.state.sim_task=asyncio.create_task(simulator())
+async def start_sim():
+    # Use the synthetic simulator only when Sportradar credentials are absent.
+    if not os.getenv("SPORTRADAR_API_KEY"):
+        app.state.sim_task=asyncio.create_task(simulator())
+
+@app.on_event("shutdown")
+async def stop_sim():
+    task=getattr(app.state,"sim_task",None)
+    if task:
+        task.cancel()
+
+SPORTRADAR_BASE="https://api.sportradar.com"
+def sportradar_configured():
+    return bool(os.getenv("SPORTRADAR_API_KEY"))
+
+async def sportradar_get(path: str):
+    key=os.getenv("SPORTRADAR_API_KEY")
+    if not key:
+        raise HTTPException(503,"Sportradar is not configured. Add SPORTRADAR_API_KEY in Render environment variables.")
+    level=os.getenv("SPORTRADAR_ACCESS_LEVEL","t").lower()
+    if level not in ("t","p"):
+        raise HTTPException(500,"Invalid SPORTRADAR_ACCESS_LEVEL; use t or p.")
+    url=f"{SPORTRADAR_BASE}/cricket-{level}2/en/{path.lstrip('/')}"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response=await client.get(url,headers={"x-api-key":key,"accept":"application/json"})
+        if response.status_code in (401,403):
+            raise HTTPException(response.status_code,"Sportradar rejected the API key or this feed is not included in the account's access level.")
+        if response.status_code==429:
+            raise HTTPException(429,"Sportradar API rate limit reached. Please retry shortly.")
+        if response.status_code>=400:
+            raise HTTPException(502,f"Sportradar returned HTTP {response.status_code}. Check the API plan and feed access.")
+        return response.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504,"Sportradar request timed out.")
+    except httpx.HTTPError:
+        raise HTTPException(502,"Could not connect to Sportradar.")
+
+@app.get("/api/sportradar/status")
+def sportradar_status():
+    return {"provider":"Sportradar Cricket API","configured":sportradar_configured(),"access_level":os.getenv("SPORTRADAR_ACCESS_LEVEL","t")}
+
+@app.get("/api/sportradar/matches/live")
+async def sportradar_live_matches():
+    return await sportradar_get("schedules/live/schedule.json")
+
+@app.get("/api/sportradar/matches/{match_id}/summary")
+async def sportradar_match_summary(match_id:str):
+    return await sportradar_get(f"matches/{match_id}/summary.json")
+
+@app.get("/api/sportradar/matches/{match_id}/timeline")
+async def sportradar_match_timeline(match_id:str):
+    return await sportradar_get(f"matches/{match_id}/timeline.json")
+
 @app.on_event("shutdown")
 async def stop_sim():
     app.state.sim_task.cancel()
