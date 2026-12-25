@@ -18,8 +18,9 @@ async function load(){
   if(!st.configured){setError("Add APISH_API_KEY in Render to connect the live cricket feed.");return}
   const r=await fetch(api+"/api/cricbuzz/matches/live"),d=await r.json();
   if(!r.ok)throw Error(d.detail||d.error||"Could not load live matches");
-  const list=Array.isArray(d)?d:(d.matches||d.matchDetails||[]);
-  setData({matches:list});setError("");
+  // Keep the complete provider response: API.SH can wrap matches under data/series/matchDetailsMap.
+  // collectMatches() below recursively normalizes those response shapes.
+  setData(d);setError("");
  }catch(e){setError(e.message)}
 }
 async function openMatch(m){
