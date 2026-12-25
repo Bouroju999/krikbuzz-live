@@ -1,14 +1,15 @@
 import React,{useEffect,useState,useRef} from "react";import{createRoot}from"react-dom/client";import{Activity,Trophy,MessageCircle,Brain,Radio,ChevronRight,Send, Zap,Shield,Menu,RefreshCw}from"lucide-react";import"./style.css";
 const API=import.meta.env.VITE_API_URL||"http://localhost:8000";const WS=API.replace(/^http/,"ws")+"/ws?matchId=demo";
 function LiveCricbuzz(){
-const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(null),[scorecard,setScorecard]=useState(null),[commentary,setCommentary]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false),[filter,setFilter]=useState("All"),[detailTab,setDetailTab]=useState("Scorecard");
+const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(null),[scorecard,setScorecard]=useState(null),[commentary,setCommentary]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false),[filter,setFilter]=useState("Live"),[detailTab,setDetailTab]=useState("Scorecard");
 const api=import.meta.env.VITE_API_URL||"http://localhost:8000";
 const matches=Array.isArray(data?.matches)?data.matches:Object.values(data?.series||{}).flatMap(s=>s.matches||[]);
 const getTeams=m=>[m.team1||m.teams?.[0]||{},m.team2||m.teams?.[1]||{}];
 const teamName=t=>t.short_name||t.shortName||t.name||t.team_name||"TBC";
-const teamScore=t=>(t.innings||[]).map(x=>[x.runs??x.score,x.wickets!=null?x.wickets:null,x.overs!=null?x.overs+" ov":null].filter(x=>x!==null&&x!==undefined).join("/")).join("  ")||t.score||"—";
+const formatInn=x=>[x.runs??x.score??x.totalRuns,x.wickets??x.wkts,x.overs!=null?x.overs+" ov":null].filter(v=>v!==null&&v!==undefined).join("/");
+ const teamScore=(t,m,side)=>{const inns=Array.isArray(t.innings)?t.innings:[];if(inns.length)return inns.map(formatInn).filter(Boolean).join("  ");const direct=t.score??t.score_text??t.scoreText??m[side+"Score"]??m[side+"_score"];if(typeof direct==="string"||typeof direct==="number")return String(direct);if(direct&&typeof direct==="object")return formatInn(direct)||[direct.runs,direct.wickets,direct.overs!=null?direct.overs+" ov":null].filter(v=>v!==null&&v!==undefined).join("/");return "—";};
 const matchStatus=m=>String(m.status||m.state||m.match_status||"Upcoming");
-const isLive=m=>/live|in progress|innings|stumps/i.test(matchStatus(m));
+const isLive=m=>/live|in progress|innings|stumps|break/i.test(matchStatus(m));
 async function load(){
  try{
   const sr=await fetch(api+"/api/cricbuzz/status"),st=await sr.json();setStatus(st);
@@ -47,7 +48,7 @@ return <div className="flash-page">
   {!error&&!matches.length&&<div className="flash-empty">{status?.configured?"No live matches returned right now. Check Upcoming or refresh later.":"Waiting for the live cricket feed to connect."}</div>}
   <div className="flash-matchlist">{shown.map((m,i)=>{const [t1,t2]=getTeams(m);const id=m.match_id??m.matchId??m.id??i;const live=isLive(m);return <button className="flash-match" key={id} onClick={()=>openMatch(m)}>
    <div className="flash-match-meta"><span>{m.series_name||m.seriesName||m.series||"International cricket"}</span><span className={live?"flash-live-tag":""}>{live?"● LIVE":matchStatus(m)}</span></div>
-   <div className="flash-match-body"><div className="flash-team"><b>{teamName(t1)}</b><strong>{teamScore(t1)}</strong></div><div className="flash-team"><b>{teamName(t2)}</b><strong>{teamScore(t2)}</strong></div></div>
+   <div className="flash-match-body"><div className="flash-team"><b>{teamName(t1)}</b><strong>{teamScore(t1,m,"team1")}</strong></div><div className="flash-team"><b>{teamName(t2)}</b><strong>{teamScore(t2,m,"team2")}</strong></div></div>
    <div className="flash-match-foot"><span>{m.description||m.matchDesc||m.format||"Cricket match"}</span><span>{m.venue?.ground||m.venue||""}</span><span className="flash-open">Match details <ChevronRight size={14}/></span></div>
    <div className="flash-result">{matchStatus(m)}</div>
   </button>})}</div>
