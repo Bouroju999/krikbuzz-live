@@ -1,14 +1,44 @@
 import React,{useEffect,useState,useRef} from "react";import{createRoot}from"react-dom/client";import{Activity,Trophy,MessageCircle,Brain,Radio,ChevronRight,Send, Zap,Shield,Menu,RefreshCw}from"lucide-react";import"./style.css";
 const API=import.meta.env.VITE_API_URL||"http://localhost:8000";const WS=API.replace(/^http/,"ws")+"/ws?matchId=demo";
-function LiveSportradar(){
-const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(""),[summary,setSummary]=useState(null),[timeline,setTimeline]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false);
+function LiveCricbuzz(){
+const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(null),[scorecard,setScorecard]=useState(null),[commentary,setCommentary]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false);
 const api=import.meta.env.VITE_API_URL||"http://localhost:8000";
-function eventsOf(d){let x=d?.sport_events||d?.sport_event||d?.events||d?.matches||[];if(!Array.isArray(x))x=[x];return x.map(v=>v.sport_event||v).filter(Boolean)}
-async function load(){try{let s=await fetch(api+"/api/sportradar/status").then(r=>r.json());setStatus(s);if(!s.configured){setError("Add your Sportradar API key in Render to activate official live scores.");return}let r=await fetch(api+"/api/sportradar/matches/live"),d=await r.json();if(!r.ok)throw Error(d.detail||"Could not load live matches");setData(d);setError("")}catch(e){setError(e.message)}}
-async function choose(id){setSelected(id);setLoading(true);setError("");try{let pair=await Promise.all([fetch(api+"/api/sportradar/matches/"+encodeURIComponent(id)+"/summary"),fetch(api+"/api/sportradar/matches/"+encodeURIComponent(id)+"/timeline")]);let a=await pair[0].json(),b=await pair[1].json();if(!pair[0].ok)throw Error(a.detail||"Summary unavailable");setSummary(a);setTimeline(pair[1].ok?b:null)}catch(e){setError(e.message);setSummary(null);setTimeline(null)}finally{setLoading(false)}}
-useEffect(()=>{load();let t=setInterval(load,15000);return()=>clearInterval(t)},[]);
-const events=eventsOf(data);
-return <section className="panel srpanel"><div className="paneltitle"><div><b><Radio size={17}/> Official live cricket · Sportradar</b><small>Live schedule and match feeds from Sportradar</small></div><span className="aiTag">{status?.configured?"API CONNECTED":"API KEY REQUIRED"}</span></div>{error&&<div className="srnotice">{error}</div>}{events.length>0&&<div className="srmatches">{events.map((e,i)=>{let id=e.id||e.sport_event_id,teams=(e.competitors||[]).map(c=>c.name||c.abbreviation).join(" vs "),state=e.sport_event_status||e.status||{},score=state.display_score||state.match_status||state.status||"Scheduled";return <button key={id||i} className={selected===id?"srmatch chosen":"srmatch"} onClick={()=>id&&choose(id)}><b>{teams||e.name||"Cricket match"}</b><span>{e.tournament?.name||e.tournament_name||""}</span><strong>{score}</strong><small>{id||""}</small></button>})}</div>}{!events.length&&status?.configured&&!error&&<div className="empty">No matches are currently listed in Sportradar live schedule.</div>}{loading&&<div className="empty">Loading match feeds…</div>}{summary&&<div className="srdetails"><b>Match summary</b><pre>{JSON.stringify(summary.sport_event_status||summary.sport_event?.sport_event_status||summary,null,2).slice(0,5000)}</pre>{timeline&&<><b>Ball-by-ball timeline</b><pre>{JSON.stringify(timeline.timeline||timeline.events||timeline,null,2).slice(0,8000)}</pre></>}</div>}</section>}
+const matches=data?.matches||[];
+async function load(){
+ try{
+  const sr=await fetch(api+"/api/cricbuzz/status"),st=await sr.json();setStatus(st);
+  if(!st.configured){setError("Add APISH_API_KEY in Render to activate Cricbuzz live data.");return}
+  const r=await fetch(api+"/api/cricbuzz/matches/live"),d=await r.json();
+  if(!r.ok)throw Error(d.detail||d.error||"Could not load live matches");
+  setData(d);setError("");
+  const list=d.matches||[];
+  if(!selected&&list.length)choose(list[0].match_id);
+ }catch(e){setError(e.message)}
+}
+async function choose(id){
+ if(!id)return;setSelected(id);setLoading(true);setError("");
+ try{
+  const [sr,cr]=await Promise.all([fetch(api+"/api/cricbuzz/matches/"+encodeURIComponent(id)+"/scorecard"),fetch(api+"/api/cricbuzz/matches/"+encodeURIComponent(id)+"/commentary")]);
+  const [sd,cd]=await Promise.all([sr.json(),cr.json()]);
+  if(!sr.ok)throw Error(sd.detail||sd.error||"Scorecard unavailable");
+  setScorecard(sd);setCommentary(cr.ok?cd:null);
+  if(!cr.ok)setError(cd.detail||cd.error||"Commentary is temporarily unavailable.");
+ }catch(e){setError(e.message);setScorecard(null);setCommentary(null)}
+ finally{setLoading(false)}
+}
+useEffect(()=>{load();const t=setInterval(load,30000);return()=>clearInterval(t)},[]);
+const active=matches.find(m=>String(m.match_id)===String(selected));
+const innings=(active?.team1?.innings||[]).concat(active?.team2?.innings||[]);
+const commentaryItems=commentary?.items||commentary?.commentary||commentary?.comments||[];
+return <section className="panel srpanel"><div className="paneltitle"><div><b><Radio size={17}/> Cricbuzz · Live cricket</b><small>Live match list, scorecards and ball-by-ball commentary</small></div><span className="aiTag">{status?.configured?"API CONNECTED":"API KEY REQUIRED"}</span></div>
+{error&&<div className="srnotice">{error}</div>}
+{matches.length>0&&<div className="srmatches">{matches.map((m,i)=>{const id=m.match_id;const t1=m.team1||{},t2=m.team2||{};const score=(t)=>((t.innings||[]).map(x=>[x.runs,x.wickets,x.overs!=null?"("+x.overs+")":""].filter(Boolean).join("/")).join(" · "))||"Yet to bat");return <button key={id||i} className={String(selected)===String(id)?"srmatch chosen":"srmatch"} onClick={()=>choose(id)}><b>{t1.short_name||t1.name||"Team 1"} vs {t2.short_name||t2.name||"Team 2"}</b><span>{m.series_name||""} · {m.description||m.format||""}</span><strong>{score(t1)} {score(t2)}</strong><small>{m.status||m.state||"Live"}</small></button>})}</div>}
+{!matches.length&&status?.configured&&!error&&<div className="empty">No live Cricbuzz matches are listed right now.</div>}
+{loading&&<div className="empty">Loading scorecard and commentary…</div>}
+{active&&<div className="srdetails"><b>{active.description||"Match details"} · {active.venue?.ground||""}{active.venue?.city?", "+active.venue.city:""}</b><p>{active.status||active.state||""}</p>{scorecard&&<><b>Full scorecard</b><pre>{JSON.stringify(scorecard,null,2).slice(0,6500)}</pre></>}{commentary&&<><b>Ball-by-ball commentary</b><pre>{JSON.stringify(commentaryItems.length?commentaryItems:commentary,null,2).slice(0,6500)}</pre></>}</div>}
+<div className="srnotice">Data supplied by API.SH using publicly available Cricbuzz information; not an official Cricbuzz API.</div>
+</section>}
+
 function App(){const[score,setScore]=useState({runs:0,wickets:0,overs:"0.0",run_rate:0});const[balls,setBalls]=useState([]);const[tab,setTab]=useState("Commentary");const[token,setToken]=useState(localStorage.token||"");const[user,setUser]=useState(JSON.parse(localStorage.user||"null"));const[chat,setChat]=useState([]);const[msg,setMsg]=useState("");const[answer,setAnswer]=useState("");const[question,setQuestion]=useState("");const[leaders,setLeaders]=useState([]);const[pick,setPick]=useState("6-10");const[notice,setNotice]=useState("");const[auth,setAuth]=useState(false);const[login,setLogin]=useState(true);const[form,setForm]=useState({name:"",email:"",password:""});const seq=useRef(0);
 async function refresh(){try{let [m,b,l,c]=await Promise.all([fetch(API+"/api/matches"),fetch(API+`/api/matches/demo/balls?since=${seq.current}`),fetch(API+"/api/matches/demo/leaderboard"),fetch(API+"/api/matches/demo/chat")]);let ms=await m.json(),bs=await b.json();if(ms[0])setScore(ms[0]);if(bs.balls?.length){setBalls(old=>[...bs.balls,...old].slice(0,40));seq.current=Math.max(seq.current,...bs.balls.map(x=>x.seq))}setLeaders(await l.json());setChat((await c.json()).reverse())}catch{setNotice("API offline — start the backend to connect to the live match.")}}
 useEffect(()=>{refresh();let timer=setInterval(refresh,5000);return()=>clearInterval(timer)},[]);
@@ -20,7 +50,7 @@ async function ask(e){e.preventDefault();let r=await fetch(API+"/api/matches/dem
 async function predict(){if(!token){setAuth(true);return}let r=await fetch(API+"/api/matches/demo/predictions",{method:"POST",headers:await headers(),body:JSON.stringify({innings:1,over:Math.floor((score.legal_balls||0)/6),bucket:pick})});let d=await r.json();setNotice(r.ok?"Prediction locked in!":d.detail)}
 return <div className="app"><header><div className="brand"><div className="logo">K</div><span>KRiK<span className="lime">BUZZ</span></span><small>LIVE</small></div><nav><a className="active">Scores</a><a>Cricket</a><a>Predictions</a><a>News</a></nav><div className="headright"><span className="live"><i/> LIVE NOW</span>{user?<button className="user" onClick={()=>{localStorage.clear();setToken("");setUser(null)}}>{user.name} · Sign out</button>:<button className="signin" onClick={()=>setAuth(true)}>Sign in</button>}<Menu className="mobile"/></div></header>
 <div className="ticker"><span>● LIVE MATCH CENTRE</span><span>INDIA vs AUSTRALIA</span><span>DEMO MATCH · BALL-BY-BALL</span><span className="tickerRight">REAL-TIME CRICKET, REIMAGINED</span></div>
-<main><LiveSportradar/><div className="crumb">HOME <ChevronRight size={12}/> CRICKET <ChevronRight size={12}/> INTERNATIONAL <ChevronRight size={12}/> <b>LIVE MATCH</b></div>
+<main><LiveCricbuzz/><div className="crumb">HOME <ChevronRight size={12}/> CRICKET <ChevronRight size={12}/> INTERNATIONAL <ChevronRight size={12}/> <b>LIVE MATCH</b></div>
 <div className="layout"><section className="maincol"><div className="matchcard"><div className="matchtop"><span className="pill"><i/> 1ST INNINGS · LIVE</span><span>ICC MEN'S T20 · DEMO</span><span>⋯</span></div><div className="teams"><div className="team"><div className="flag india">🇮🇳</div><div><b>IND</b><small>INDIA</small></div></div><div className="score"><strong>{score.runs}<em>/{score.wickets}</em></strong><span>{score.overs} <small>OVERS</small></span></div><div className="team right"><div><b>AUS</b><small>AUSTRALIA</small></div><div className="flag aus">🇦🇺</div></div></div><div className="matchfoot"><span>Run rate <b>{score.run_rate||"0.00"}</b></span><span>Target <b>—</b></span><span>Required rate <b>—</b></span></div></div>
 <div className="statrow"><div><small>LIVE STATUS</small><b><Activity size={15}/> Ball-by-ball</b></div><div><small>LAST UPDATE</small><b><Radio size={15}/> Streaming</b></div><div><small>CONNECTION</small><b className="green"><i/> Connected</b></div></div>
 <div className="tabs">{["Commentary","Scorecard","Wagon wheel","AI insights"].map(t=><button className={tab===t?"selected":""} onClick={()=>setTab(t)}>{t}</button>)}</div>
