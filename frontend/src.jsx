@@ -3,13 +3,15 @@ const API=import.meta.env.VITE_API_URL||"http://localhost:8000";const WS=API.rep
 function LiveCricbuzz(){
 const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(null),[scorecard,setScorecard]=useState(null),[commentary,setCommentary]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false),[filter,setFilter]=useState("Live"),[detailTab,setDetailTab]=useState("Scorecard");
 const api=import.meta.env.VITE_API_URL||"http://localhost:8000";
-const matches=Array.isArray(data?.matches)?data.matches:Object.values(data?.series||{}).flatMap(s=>s.matches||[]);
-const getTeams=m=>[m.team1||m.teams?.[0]||{},m.team2||m.teams?.[1]||{}];
-const teamName=t=>t.short_name||t.shortName||t.name||t.team_name||"TBC";
-const formatInn=x=>[x.runs??x.score??x.totalRuns,x.wickets??x.wkts,x.overs!=null?x.overs+" ov":null].filter(v=>v!==null&&v!==undefined).join("/");
- const teamScore=(t,m,side)=>{const inns=Array.isArray(t.innings)?t.innings:[];if(inns.length)return inns.map(formatInn).filter(Boolean).join("  ");const direct=t.score??t.score_text??t.scoreText??m[side+"Score"]??m[side+"_score"];if(typeof direct==="string"||typeof direct==="number")return String(direct);if(direct&&typeof direct==="object")return formatInn(direct)||[direct.runs,direct.wickets,direct.overs!=null?direct.overs+" ov":null].filter(v=>v!==null&&v!==undefined).join("/");return "—";};
-const matchStatus=m=>String(m.status||m.state||m.match_status||"Upcoming");
-const isLive=m=>/live|in progress|innings|stumps|break/i.test(matchStatus(m));
+const unwrapMatch=m=>m?.matchInfo?{...m.matchInfo,matchScore:m.matchScore||m.matchInfo.matchScore||{},raw:m}:m;
+ const collectMatches=obj=>{if(!obj)return[];if(Array.isArray(obj))return obj.flatMap(x=>{if(x?.seriesAdWrapper)return collectMatches(x.seriesAdWrapper);if(x?.matches)return collectMatches(x.matches);if(x?.matchInfo||x?.match_id||x?.matchId||x?.id)return [unwrapMatch(x)];return collectMatches(x)});if(typeof obj!=="object")return[];for(const k of ["matches","matchDetails","seriesMatches","liveMatches","matchList","items","data","series","matchDetailsMap"]){if(obj[k]){const found=collectMatches(obj[k]);if(found.length)return found}}if(obj.matchInfo||obj.match_id||obj.matchId||obj.id)return[unwrapMatch(obj)];return Object.values(obj).flatMap(v=>typeof v==="object"?collectMatches(v):[])};
+ const matches=collectMatches(data);
+ const getTeams=m=>[m.team1||m.teams?.[0]||{},m.team2||m.teams?.[1]||{}];
+ const teamName=t=>t.short_name||t.shortName||t.teamSName||t.name||t.teamName||t.team_name||"TBC";
+ const formatInn=x=>[x.runs??x.score??x.totalRuns,x.wickets??x.wkts,x.overs!=null?x.overs+" ov":null].filter(v=>v!==null&&v!==undefined).join("/");
+ const teamScore=(t,m,side)=>{const sideScore=m.matchScore?.[side+"Score"]||m.matchScore?.[side+"_score"]||{};const inns=Array.isArray(t.innings)?t.innings:Object.values(sideScore).filter(x=>x&&typeof x==="object"&&("runs"in x||"score"in x));if(inns.length)return inns.map(formatInn).filter(Boolean).join("  ");const direct=t.score??t.score_text??t.scoreText??sideScore.score??m[side+"Score"]??m[side+"_score"];if(typeof direct==="string"||typeof direct==="number")return String(direct);if(direct&&typeof direct==="object")return formatInn(direct);return "—";};
+ const matchStatus=m=>String(m.status||m.state||m.stateTitle||m.match_status||"Upcoming");
+ const isLive=m=>/live|in progress|innings|stumps|break/i.test(matchStatus(m));
 async function load(){
  try{
   const sr=await fetch(api+"/api/cricbuzz/status"),st=await sr.json();setStatus(st);
