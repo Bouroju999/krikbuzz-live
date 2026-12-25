@@ -53,8 +53,14 @@ The blueprint uses free services and SQLite for a zero-cost demo setup. Free web
 If Render asks for approval or billing details, review them before confirming. Do not paste secrets into GitHub.
 
 
-## Sportradar live cricket integration
 
-The backend provides `/api/sportradar/status`, `/api/sportradar/matches/live`, `/api/sportradar/matches/{match_id}/summary`, and `/api/sportradar/matches/{match_id}/timeline`.
+## Cricbuzz live cricket integration
 
-Configure on the Render API service: `SPORTRADAR_API_KEY` (secret) and `SPORTRADAR_ACCESS_LEVEL` (`t` for trial or `p` for production, according to your account). When the key is present, the synthetic simulator is disabled. Without a key, the live panel explains how to configure it and the demo remains available. Actual competition and feed coverage depend on the Sportradar subscription.
+The backend proxies API.SH's independent Cricbuzz data endpoints:
+- `GET /api/cricbuzz/status`
+- `GET /api/cricbuzz/matches/live`
+- `GET /api/cricbuzz/matches/{match_id}/info`
+- `GET /api/cricbuzz/matches/{match_id}/scorecard`
+- `GET /api/cricbuzz/matches/{match_id}/commentary`
+
+Set `APISH_API_KEY` as a secret environment variable on the Render API service. The synthetic demo simulator is disabled when this key is configured. API.SH is an independent provider that reads publicly available Cricbuzz data; it is not an official Cricbuzz API. Confirm provider terms and redistribution rights before a public commercial launch.
