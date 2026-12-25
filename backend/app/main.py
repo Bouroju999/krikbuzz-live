@@ -207,8 +207,8 @@ async def simulator():
         await asyncio.sleep(2.5)
 @app.on_event("startup")
 async def start_sim():
-    # Use the synthetic simulator only when Sportradar credentials are absent.
-    if not os.getenv("SPORTRADAR_API_KEY"):
+    # The synthetic simulator is disabled when the real Cricbuzz feed is configured.
+    if not apish_configured():
         app.state.sim_task=asyncio.create_task(simulator())
 
 @app.on_event("shutdown")
@@ -217,48 +217,49 @@ async def stop_sim():
     if task:
         task.cancel()
 
-SPORTRADAR_BASE="https://api.sportradar.com"
-def sportradar_configured():
-    return bool(os.getenv("SPORTRADAR_API_KEY"))
+APISH_BASE="https://api.api.sh"
 
-async def sportradar_get(path: str):
-    key=os.getenv("SPORTRADAR_API_KEY")
+def apish_configured():
+    return bool(os.getenv("APISH_API_KEY"))
+
+async def apish_get(path: str, params: dict | None = None):
+    key=os.getenv("APISH_API_KEY")
     if not key:
-        raise HTTPException(503,"Sportradar is not configured. Add SPORTRADAR_API_KEY in Render environment variables.")
-    level=os.getenv("SPORTRADAR_ACCESS_LEVEL","t").lower()
-    if level not in ("t","p"):
-        raise HTTPException(500,"Invalid SPORTRADAR_ACCESS_LEVEL; use t or p.")
-    url=f"{SPORTRADAR_BASE}/cricket-{level}2/en/{path.lstrip('/')}"
+        raise HTTPException(503,"API.SH is not configured. Add APISH_API_KEY in Render environment variables.")
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response=await client.get(url,headers={"x-api-key":key,"accept":"application/json"})
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            response=await client.get(f"{APISH_BASE}{path}",params=params or {},headers={"x-api-key":key,"accept":"application/json"})
         if response.status_code in (401,403):
-            raise HTTPException(response.status_code,"Sportradar rejected the API key or this feed is not included in the account's access level.")
+            raise HTTPException(response.status_code,"API.SH rejected the key. Check the API key and account access.")
         if response.status_code==429:
-            raise HTTPException(429,"Sportradar API rate limit reached. Please retry shortly.")
+            raise HTTPException(429,"API.SH request limit reached. Please retry shortly.")
         if response.status_code>=400:
-            raise HTTPException(502,f"Sportradar returned HTTP {response.status_code}. Check the API plan and feed access.")
+            raise HTTPException(502,f"API.SH returned HTTP {response.status_code}. Check endpoint access and credits.")
         return response.json()
     except httpx.TimeoutException:
-        raise HTTPException(504,"Sportradar request timed out.")
+        raise HTTPException(504,"API.SH request timed out.")
     except httpx.HTTPError:
-        raise HTTPException(502,"Could not connect to Sportradar.")
+        raise HTTPException(502,"Could not connect to API.SH.")
 
-@app.get("/api/sportradar/status")
-def sportradar_status():
-    return {"provider":"Sportradar Cricket API","configured":sportradar_configured(),"access_level":os.getenv("SPORTRADAR_ACCESS_LEVEL","t")}
+@app.get("/api/cricbuzz/status")
+def cricbuzz_status():
+    return {"provider":"API.SH Cricbuzz data","configured":apish_configured(),"source":"Cricbuzz public pages via API.SH"}
 
-@app.get("/api/sportradar/matches/live")
-async def sportradar_live_matches():
-    return await sportradar_get("schedules/live/schedule.json")
+@app.get("/api/cricbuzz/matches/live")
+async def cricbuzz_live_matches():
+    return await apish_get("/cricbuzz/v1/matches",{"status":"live"})
 
-@app.get("/api/sportradar/matches/{match_id}/summary")
-async def sportradar_match_summary(match_id:str):
-    return await sportradar_get(f"matches/{match_id}/summary.json")
+@app.get("/api/cricbuzz/matches/{match_id}/info")
+async def cricbuzz_match_info(match_id:str):
+    return await apish_get("/cricbuzz/v1/match",{"match_id":match_id})
 
-@app.get("/api/sportradar/matches/{match_id}/timeline")
-async def sportradar_match_timeline(match_id:str):
-    return await sportradar_get(f"matches/{match_id}/timeline.json")
+@app.get("/api/cricbuzz/matches/{match_id}/scorecard")
+async def cricbuzz_scorecard(match_id:str):
+    return await apish_get("/cricbuzz/v1/scorecard",{"match_id":match_id})
+
+@app.get("/api/cricbuzz/matches/{match_id}/commentary")
+async def cricbuzz_commentary(match_id:str):
+    return await apish_get("/cricbuzz/v1/commentary",{"match_id":match_id})
 
 @app.post("/api/matches/{mid}/simulate")
 async def simulate(mid:str,u=Depends(admin)):
