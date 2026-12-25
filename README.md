@@ -40,3 +40,14 @@ cd backend
 pip install pytest
 pytest
 ```
+
+## Deploy on Render
+
+1. Sign in to Render and choose **New → Blueprint**.
+2. Connect the GitHub repository `Bouroju999/krikbuzz-live`.
+3. Render reads `render.yaml` and creates the `krikbuzz-api` backend and `krikbuzz-live` static frontend.
+4. Wait for both services to finish their first deploy, then open `https://krikbuzz-live.onrender.com`.
+
+The blueprint uses free services and SQLite for a zero-cost demo setup. Free web services can sleep when idle, so the first request may take a little time to wake. SQLite on a free instance is not durable across redeploys/restarts; use a managed PostgreSQL database and set `DATABASE_URL` before using this beyond a temporary demo. The simulator is synthetic demo data, not a live cricket data feed.
+
+If Render asks for approval or billing details, review them before confirming. Do not paste secrets into GitHub.
