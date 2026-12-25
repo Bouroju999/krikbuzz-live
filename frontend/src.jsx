@@ -3,7 +3,7 @@ const API=import.meta.env.VITE_API_URL||"http://localhost:8000";const WS=API.rep
 function LiveCricbuzz(){
 const[data,setData]=useState(null),[status,setStatus]=useState(null),[selected,setSelected]=useState(null),[scorecard,setScorecard]=useState(null),[commentary,setCommentary]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(false);
 const api=import.meta.env.VITE_API_URL||"http://localhost:8000";
-const matches=data?.matches||[];
+const matches=(Array.isArray(data?.matches)?data.matches:Object.values(data?.series||{}).flatMap(s=>s.matches||[]));
 async function load(){
  try{
   const sr=await fetch(api+"/api/cricbuzz/status"),st=await sr.json();setStatus(st);
@@ -35,7 +35,7 @@ return <section className="panel srpanel"><div className="paneltitle"><div><b><R
 {matches.length>0&&<div className="srmatches">{matches.map((m,i)=>{const id=m.match_id;const t1=m.team1||{},t2=m.team2||{};const score=(t)=>((t.innings||[]).map(x=>[x.runs,x.wickets,x.overs!=null?"("+x.overs+")":""].filter(Boolean).join("/")).join(" · "))||"Yet to bat");return <button key={id||i} className={String(selected)===String(id)?"srmatch chosen":"srmatch"} onClick={()=>choose(id)}><b>{t1.short_name||t1.name||"Team 1"} vs {t2.short_name||t2.name||"Team 2"}</b><span>{m.series_name||""} · {m.description||m.format||""}</span><strong>{score(t1)} {score(t2)}</strong><small>{m.status||m.state||"Live"}</small></button>})}</div>}
 {!matches.length&&status?.configured&&!error&&<div className="empty">No live Cricbuzz matches are listed right now.</div>}
 {loading&&<div className="empty">Loading scorecard and commentary…</div>}
-{active&&<div className="srdetails"><b>{active.description||"Match details"} · {active.venue?.ground||""}{active.venue?.city?", "+active.venue.city:""}</b><p>{active.status||active.state||""}</p>{scorecard&&<><b>Full scorecard</b><pre>{JSON.stringify(scorecard,null,2).slice(0,6500)}</pre></>}{commentary&&<><b>Ball-by-ball commentary</b><pre>{JSON.stringify(commentaryItems.length?commentaryItems:commentary,null,2).slice(0,6500)}</pre></>}</div>}
+{active&&<div className="srdetails"><b>{active.description||"Match details"} · {active.venue?.ground||""}{active.venue?.city?", "+active.venue.city:""}</b><p>{active.status||active.state||""}</p>{scorecard&&<><b>Full scorecard</b><pre>{JSON.stringify(scorecard.innings||scorecard,null,2).slice(0,6500)}</pre></>}{commentary&&<><b>Ball-by-ball commentary</b><pre>{JSON.stringify(commentaryItems.length?commentaryItems:commentary,null,2).slice(0,6500)}</pre></>}</div>}
 <div className="srnotice">Data supplied by API.SH using publicly available Cricbuzz information; not an official Cricbuzz API.</div>
 </section>}
 
